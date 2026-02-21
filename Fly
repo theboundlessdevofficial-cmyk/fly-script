@@ -1,0 +1,157 @@
+local player = game.Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+local humanoidRootPart = character:WaitForChild("HumanoidRootPart")
+
+local flying = false
+local flySpeed = 50
+
+-- GUI Setup (Top of Screen)
+local screenGui = Instance.new("ScreenGui")
+screenGui.Parent = player:WaitForChild("PlayerGui")
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 220, 0, 150)
+frame.Position = UDim2.new(0.5, -110, 0, 10)
+frame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+frame.Parent = screenGui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 12)
+corner.Parent = frame
+
+-- Fly Button
+local button = Instance.new("TextButton")
+button.Size = UDim2.new(0, 200, 0, 50)
+button.Position = UDim2.new(0.5, -100, 0, 10)
+button.Text = "Fly (X)"
+button.Font = Enum.Font.GothamBold
+button.TextSize = 18
+button.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+button.TextColor3 = Color3.fromRGB(255, 255, 255)
+button.AutoButtonColor = false
+button.Parent = frame
+
+local btnCorner = Instance.new("UICorner")
+btnCorner.CornerRadius = UDim.new(0, 12)
+btnCorner.Parent = button
+
+-- Speed Label
+local speedLabel = Instance.new("TextLabel")
+speedLabel.Size = UDim2.new(1, 0, 0, 20)
+speedLabel.Position = UDim2.new(0, 0, 0, 65)
+speedLabel.Text = "Speed: " .. flySpeed
+speedLabel.Font = Enum.Font.Gotham
+speedLabel.TextSize = 14
+speedLabel.BackgroundTransparency = 1
+speedLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+speedLabel.Parent = frame
+
+-- Speed Slider
+local speedSlider = Instance.new("TextBox")
+speedSlider.Size = UDim2.new(0.9, 0, 0, 30)
+speedSlider.Position = UDim2.new(0.05, 0, 0, 90)
+speedSlider.Text = tostring(flySpeed)
+speedSlider.Font = Enum.Font.Gotham
+speedSlider.TextSize = 14
+speedSlider.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+speedSlider.TextColor3 = Color3.fromRGB(255, 255, 255)
+speedSlider.Parent = frame
+
+local sliderCorner = Instance.new("UICorner")
+sliderCorner.CornerRadius = UDim.new(0, 8)
+sliderCorner.Parent = speedSlider
+
+-- Tween for animations
+local tweenService = game:GetService("TweenService")
+local function tween(object, properties, time)
+    local info = TweenInfo.new(time, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+    local tween = tweenService:Create(object, info, properties)
+    tween:Play()
+    return tween
+end
+
+-- Hover animation
+button.MouseEnter:Connect(function()
+    tween(button, {BackgroundColor3 = Color3.fromRGB(60, 60, 60)}, 0.2)
+end)
+
+button.MouseLeave:Connect(function()
+    tween(button, {BackgroundColor3 = Color3.fromRGB(40, 40, 40)}, 0.2)
+end)
+
+-- Fly system (no animation, no upward drift)
+local bodyVelocity
+local bodyGyro
+
+local function toggleFly()
+    flying = not flying
+
+    if flying then
+        humanoid.PlatformStand = true -- Stop movement animations
+
+        bodyVelocity = Instance.new("BodyVelocity")
+        bodyVelocity.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+        bodyVelocity.Velocity = Vector3.zero
+        bodyVelocity.Parent = humanoidRootPart
+
+        bodyGyro = Instance.new("BodyGyro")
+        bodyGyro.MaxTorque = Vector3.new(1e5, 1e5, 1e5)
+        bodyGyro.CFrame = humanoidRootPart.CFrame
+        bodyGyro.Parent = humanoidRootPart
+
+        button.Text = "Stop Flying (X)"
+        tween(button, {BackgroundColor3 = Color3.fromRGB(80, 20, 20)}, 0.2)
+    else
+        humanoid.PlatformStand = false
+
+        if bodyVelocity then bodyVelocity:Destroy() end
+        if bodyGyro then bodyGyro:Destroy() end
+
+        button.Text = "Fly (X)"
+        tween(button, {BackgroundColor3 = Color3.fromRGB(40, 40, 40)}, 0.2)
+    end
+end
+
+-- Movement while flying (no upward push)
+game:GetService("RunService").RenderStepped:Connect(function()
+    if flying and bodyVelocity then
+        local moveDirection = character.Humanoid.MoveDirection
+
+        -- Fly only in movement direction (no vertical drift)
+        bodyVelocity.Velocity = moveDirection * flySpeed
+
+        -- Keep facing camera direction
+        bodyGyro.CFrame = workspace.CurrentCamera.CFrame
+    end
+end)
+
+-- Button Click
+button.MouseButton1Click:Connect(toggleFly)
+
+-- X Key Toggle
+game:GetService("UserInputService").InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.KeyCode == Enum.KeyCode.X then
+        toggleFly()
+    end
+end)
+
+-- Speed Slider Input
+speedSlider.FocusLost:Connect(function()
+    local newSpeed = tonumber(speedSlider.Text)
+    if newSpeed and newSpeed > 0 then
+        flySpeed = newSpeed
+        speedLabel.Text = "Speed: " .. flySpeed
+    else
+        speedSlider.Text = tostring(flySpeed)
+    end
+end)
+
+-- Reset on respawn
+player.CharacterAdded:Connect(function(char)
+    character = char
+    humanoid = char:WaitForChild("Humanoid")
+    humanoidRootPart = char:WaitForChild("HumanoidRootPart")
+    flying = false
+end)
